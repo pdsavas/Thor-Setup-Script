@@ -81,7 +81,7 @@ For full step-by-step instructions, see the
 
 ```
 ╔════════════════════════════════════════════════════════════════════════╗
-║                       AYN Thor Setup Helper 4.4                        ║
+║                       AYN Thor Setup Helper 4.5                        ║
 ╠════════════════════════════════════════════════════════════════════════╣
 ║ Device        AYN Thor - Android 13                                    ║
 ║ SD card       /storage/1A2B-3C4D - 409.0 GB free of 476.7 GB           ║
@@ -159,9 +159,8 @@ The original one-shot options still work, and passing any of them skips the menu
   Thor, you can remove it in *Remove apps*. DroidDeck needs about 4 GB
   free. On Android 14 and newer, first turn on *Disable child process restrictions* in Developer
   options. Then open DroidDeck, install the Linux runtime, press *Play* and sign in to Steam.
-- **Obtainium** isn't needed for the Setup Helper, which already updates every app it installs.
-  It's useful on the Thor itself: add an app's GitHub releases link and Obtainium tells you when
-  there's an update, even when the Thor isn't plugged in to your PC.
+- **Obtainium** lets the Thor update its apps without a PC. See
+  [Updating on the Thor with Obtainium](#updating-on-the-thor-with-obtainium).
 - **JamesDSP** is [RootlessJamesDSP](https://github.com/timschneeb/RootlessJamesDSP), the version of
   JamesDSP for devices that aren't rooted.
   [james34602/JamesDSPManager](https://github.com/james34602/JamesDSPManager) needs root (it's a
@@ -175,6 +174,27 @@ The original one-shot options still work, and passing any of them skips the menu
 - **Eden** needs your own `prod.keys` and firmware installed from inside Eden.
 - If D-pad hotkeys don't work in RetroArch, change `DPAD` near the top of `thor_setup.py` to
   `"19", "20", "21", "22"` and reapply the RetroArch settings.
+
+## Updating on the Thor with Obtainium
+
+After the first setup, you don't need the PC to keep apps up to date. The script installs
+[Obtainium](https://github.com/ImranR98/Obtainium) and copies a ready-made list of the Setup
+Helper's apps, [`obtainium/thor-setup-apps.json`](obtainium/thor-setup-apps.json), to the Thor's
+`Download` folder. In Obtainium, choose **Import/export → Obtainium import** and pick that file.
+Obtainium then checks the same official sources as the script and offers each update on the Thor.
+
+The list picks the same builds as the script: Azahar's vanilla APK, the plain DroidDeck APK, Eden's
+Standard APK, the 64-bit RetroArch and Obtainium APKs, and the ARMSX2 build for Android 13 (the
+Thor's version). It puts the apps in a "Thor Setup" category.
+
+- **Dolphin isn't in the list.** Its download page blocks Obtainium, so keep updating Dolphin with
+  the Setup Helper's *Update apps*.
+- **iiSU and Eden show one update right after importing.** Their apps report version names that
+  don't match their release names, so Obtainium can't tell they're current. Install that update
+  once, or open the app in Obtainium and choose *Mark updated*. After that they're tracked by
+  release.
+- Apps you installed with the Setup Helper update in place through Obtainium, because both use the
+  same official builds. Settings and saves are kept.
 
 ## Legal
 

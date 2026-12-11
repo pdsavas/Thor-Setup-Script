@@ -1,0 +1,137 @@
+{
+  "apps": [
+    {
+      "id": "com.iisulauncher",
+      "url": "https://github.com/iisu-network/iiSU",
+      "author": "iisu-network",
+      "name": "iiSU",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"versionDetection\": false}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
+      "id": "com.retroarch.aarch64",
+      "url": "https://buildbot.libretro.com/stable/",
+      "author": "libretro",
+      "name": "RetroArch",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"intermediateLink\": [{\"customLinkFilterRegex\": \"/stable/\\\\d+\\\\.\\\\d+\\\\.\\\\d+/$\"}, {\"customLinkFilterRegex\": \"/android/$\"}], \"apkFilterRegEx\": \"/RetroArch_aarch64\\\\.apk$\", \"versionExtractionRegEx\": \"/stable/(\\\\d+\\\\.\\\\d+\\\\.\\\\d+)/\", \"matchGroupToUse\": \"$1_GIT\"}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
+      "id": "org.ppsspp.ppsspp",
+      "url": "https://www.ppsspp.org/download/",
+      "author": "hrydgard",
+      "name": "PPSSPP",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"apkFilterRegEx\": \"/files/[0-9_]+/ppsspp\\\\.apk$\", \"versionExtractionRegEx\": \"/files/(\\\\d+)_(\\\\d+)(?:_(\\\\d+))?/\", \"matchGroupToUse\": \"$1.$2.$3\"}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
+      "id": "org.azahar_emu.azahar",
+      "url": "https://github.com/azahar-emu/azahar",
+      "author": "azahar-emu",
+      "name": "Azahar",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"apkFilterRegEx\": \"-vanilla-.*\\\\.apk$\", \"versionExtractionRegEx\": \"^(.+)$\", \"matchGroupToUse\": \"$1-vanilla\"}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
+      "id": "com.armsx2",
+      "url": "https://github.com/ARMSX2/ARMSX2",
+      "author": "ARMSX2",
+      "name": "ARMSX2",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"apkFilterRegEx\": \"-a13-armv8\\\\.2-sdk33\\\\.apk$\"}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
+      "id": "dev.eden.eden_emulator",
+      "url": "https://git.eden-emu.dev/eden-emu/eden",
+      "author": "eden-emu",
+      "name": "Eden",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"apkFilterRegEx\": \"-standard\\\\.apk$\", \"versionDetection\": false}",
+      "categories": [
+        "Thor Setup"
+      ],
+      "overrideSource": "Codeberg"
+    },
+    {
+      "id": "com.rfandango.haku_x",
+      "url": "https://github.com/rfandango/hakuX",
+      "author": "rfandango",
+      "name": "hakuX",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
+      "id": "xendroid.compose.fork",
+      "url": "https://github.com/phforner0/Xendroid-Plus",
+      "author": "phforner0",
+      "name": "Xendroid+",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"releaseTitleAsVersion\": true, \"versionExtractionRegEx\": \"\\\\d+(\\\\.\\\\d+)+\", \"matchGroupToUse\": \"0\"}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
+      "id": "com.droiddeck.launcher",
+      "url": "https://github.com/Droid-Deck/DroidDeck",
+      "author": "Droid-Deck",
+      "name": "DroidDeck",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"apkFilterRegEx\": \"^DroidDeck-[0-9.]+\\\\.apk$\"}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
+      "id": "dev.imranr.obtainium",
+      "url": "https://github.com/ImranR98/Obtainium",
+      "author": "ImranR98",
+      "name": "Obtainium",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"apkFilterRegEx\": \"^app-arm64-v8a-release\\\\.apk$\"}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
+      "id": "me.timschneeberger.rootlessjamesdsp",
+      "url": "https://f-droid.org/packages/me.timschneeberger.rootlessjamesdsp/",
+      "author": "timschneeb",
+      "name": "JamesDSP",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{}",
+      "categories": [
+        "Thor Setup"
+      ]
+    }
+  ]
+}

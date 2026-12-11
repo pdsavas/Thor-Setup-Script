@@ -44,7 +44,7 @@ APK_DIR = HERE / "apks"
 BIOS_DIR = HERE / "bios"
 ROMS_DIR = HERE / "roms"
 STATE_FILE = HERE / ".thor_state.json"
-VERSION = "4.4"
+VERSION = "4.5"
 
 # =====================================================================
 #  Tweakables
@@ -111,7 +111,7 @@ EMU_PATTERN = re.compile(
     r"retroarch|dolphin|ppsspp|citra|lime3ds|azahar|yuzu|sudachi|\beden|"
     r"suyu|skyline|sx2|drastic|melonds|mupen|redream|flycast|duckstation|"
     r"mame4droid|m64plus|nethersx2|armsx2|winlator|vita3k|cemu|steamdeck|"
-    r"hakux|xemu|x1box|droiddeck|xendroid|xenia",
+    r"haku_?x|xemu|x1box|droiddeck|xendroid|xenia",
     re.I,
 )
 # Never offer to remove these as "pre-installed emulators".
@@ -605,7 +605,7 @@ APPS = [
         "https://github.com/ARMSX2/ARMSX2/releases"),
     App("eden", "Eden", "Switch", r"(^|\.)eden(\.|_|$)",
         latest_eden, "https://git.eden-emu.dev/eden-emu/eden/releases"),
-    App("hakux", "hakuX", "Original Xbox", r"hakux",
+    App("hakux", "hakuX", "Original Xbox", r"haku_?x",
         lambda: latest_github("hakux", HAKUX_REPO),
         f"https://github.com/{HAKUX_REPO}/releases"),
     App("xendroid", "Xendroid+", "Xbox 360", rf"^{re.escape(XENDROID_PKG)}$",
@@ -872,8 +872,23 @@ def grant_jamesdsp(pkg):
     shell(f"appops set {pkg} PROJECT_MEDIA allow", check=False)
 
 
+OBTAINIUM_LIST = HERE / "obtainium" / "thor-setup-apps.json"
+OBTAINIUM_LIST_ON_THOR = "/sdcard/Download/thor-setup-apps.json"
+
+
+def copy_obtainium_list(pkg=None):
+    """Put the Obtainium import list in the Thor's Download folder."""
+    if not OBTAINIUM_LIST.exists():
+        return
+    try:
+        adb("push", str(OBTAINIUM_LIST), OBTAINIUM_LIST_ON_THOR)
+        say(f"    copied the Obtainium app list to {OBTAINIUM_LIST_ON_THOR}")
+    except RuntimeError as e:
+        say(c(f"    couldn't copy the Obtainium app list ({e})", "yellow"))
+
+
 # Extra steps run after an app is installed or updated.
-AFTER_INSTALL = {"jamesdsp": grant_jamesdsp}
+AFTER_INSTALL = {"jamesdsp": grant_jamesdsp, "obtainium": copy_obtainium_list}
 
 
 def install_apk(path, label=None):
@@ -1197,8 +1212,12 @@ CHECKLIST = """
     [ ] iiSU may list it under Android apps rather than as a console - that's expected
 
   Obtainium (keeps apps up to date from their official pages)
-    [ ] Optional: Add App > paste an app's GitHub releases link (e.g. hakuX or
-        DroidDeck) to get update alerts on the Thor between Setup Helper runs
+    [ ] Import the Setup Helper's apps: Import/export > Obtainium import, then
+        pick Download/thor-setup-apps.json (the script copied it there)
+    [ ] iiSU and Eden show one update right after importing - install it once
+        (or use Mark updated) and they're tracked normally from then on
+    [ ] Dolphin isn't in the list (its site blocks Obtainium) - the Setup Helper
+        still updates it
     [ ] Let it post notifications so it can tell you about updates
 
   JamesDSP (RootlessJamesDSP - system-wide audio effects / EQ)
