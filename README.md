@@ -28,6 +28,7 @@ Snapdragon 8 Gen 2.
 | [ARMSX2](https://github.com/ARMSX2/ARMSX2) | PS2 | GitHub releases | the build for your Android version |
 | [Eden](https://eden-emu.dev) | Switch | git.eden-emu.dev | latest stable, Standard APK |
 | [hakuX](https://github.com/rfandango/hakuX) | Original Xbox | GitHub releases | latest APK |
+| [Xendroid+](https://github.com/phforner0/Xendroid-Plus) | Xbox 360 (experimental) | GitHub releases | latest Stable release (skips Preview builds) |
 | [DroidDeck](https://github.com/Droid-Deck/DroidDeck) | Steam / PC games, SteamOS-style | GitHub releases | latest APK (the plain one, not `-antutu`, `-ludashi` or `-pubg`) |
 | [Obtainium](https://github.com/ImranR98/Obtainium) | Update alerts for apps, from their official pages | GitHub releases | latest 64-bit APK (not the `fdroid` flavour) |
 | [JamesDSP](https://github.com/timschneeb/RootlessJamesDSP) | System-wide audio effects / EQ | F-Droid | RootlessJamesDSP, F-Droid's current build |
@@ -62,7 +63,7 @@ repository doesn't contain any APKs.
    bios/   BIOS files, PS2 BIOS (ARMSX2), Switch prod.keys / title.keys (Eden)
    roms/   one folder per system, named the way iiSU expects:
            nes snes n64 gb gbc gba nds n3ds gc wii switch
-           psx ps2 psp genesis saturn dreamcast arcade pico8 xbox
+           psx ps2 psp genesis saturn dreamcast arcade pico8 xbox xbox360
    ```
 
 3. Plug in the Thor and double-click **`Thor Setup.bat`** (Windows) or **`Thor Setup.command`**
@@ -80,7 +81,7 @@ For full step-by-step instructions, see the
 
 ```
 ╔════════════════════════════════════════════════════════════════════════╗
-║                       AYN Thor Setup Helper 4.3                        ║
+║                       AYN Thor Setup Helper 4.4                        ║
 ╠════════════════════════════════════════════════════════════════════════╣
 ║ Device        AYN Thor - Android 13                                    ║
 ║ SD card       /storage/1A2B-3C4D - 409.0 GB free of 476.7 GB           ║
@@ -147,6 +148,12 @@ The original one-shot options still work, and passing any of them skips the menu
   ([iiSU #417](https://github.com/iisu-network/iiSU/issues/417)), choose it for PS2 by hand.
 - **hakuX** emulates the *original* Xbox, not the Xbox 360. It needs no BIOS. Games must be ISO or
   XISO files in `roms/xbox`. iiSU doesn't list original Xbox yet, so start those games from hakuX.
+- **Xendroid+** emulates the Xbox 360. It's experimental: some games run well, others glitch or
+  don't boot. It needs no BIOS. Put ISO disc images, ZAR archives or Games on Demand (GOD) folders
+  in `roms/xbox360`, and choose that folder in Xendroid+'s first-run assistant. iiSU doesn't list
+  Xbox 360 yet, so start those games from Xendroid+. The script installs only Stable releases, not
+  Preview builds. Xendroid+ has its own package name (`xendroid.compose.fork`), so it doesn't replace
+  the original XenDroid if you have that.
 - **DroidDeck** is another way to play Steam and PC games, with a SteamOS-style Gaming Mode and
   a Linux desktop. It replaces SteamDeck, which was renamed DroidDeck; if SteamDeck is still on your
   Thor, you can remove it in *Remove apps*. DroidDeck needs about 4 GB

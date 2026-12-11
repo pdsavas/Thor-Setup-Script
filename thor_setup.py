@@ -2,7 +2,8 @@
 """
 thor_setup.py - Setup helper for an AYN Thor Pro (or most Android handhelds),
 run from a PC over ADB. Based on the TechDweeb Android handheld guide, using
-the iiSU frontend, ARMSX2 (PS2), Eden (Switch) and DroidDeck (Steam + Proton).
+the iiSU frontend, ARMSX2 (PS2), Eden (Switch), Xendroid+ (Xbox 360) and DroidDeck
+(Steam + Proton).
 
 Run it with no options for a KIAUH-style menu:
 
@@ -43,7 +44,7 @@ APK_DIR = HERE / "apks"
 BIOS_DIR = HERE / "bios"
 ROMS_DIR = HERE / "roms"
 STATE_FILE = HERE / ".thor_state.json"
-VERSION = "4.3"
+VERSION = "4.4"
 
 # =====================================================================
 #  Tweakables
@@ -110,7 +111,7 @@ EMU_PATTERN = re.compile(
     r"retroarch|dolphin|ppsspp|citra|lime3ds|azahar|yuzu|sudachi|\beden|"
     r"suyu|skyline|sx2|drastic|melonds|mupen|redream|flycast|duckstation|"
     r"mame4droid|m64plus|nethersx2|armsx2|winlator|vita3k|cemu|steamdeck|"
-    r"hakux|xemu|x1box|droiddeck",
+    r"hakux|xemu|x1box|droiddeck|xendroid|xenia",
     re.I,
 )
 # Never offer to remove these as "pre-installed emulators".
@@ -120,17 +121,25 @@ PROTECTED = re.compile(r"^(android|com\.android|com\.google|com\.qualcomm|"
 IISU_PKG = "com.iisulauncher"
 
 # ROM folder names (iiSU's accepted folder names; also valid for ES-DE).
-# "xbox" isn't an iiSU console yet; hakuX reads that folder itself.
+# "xbox" and "xbox360" aren't iiSU consoles yet; hakuX and Xendroid+ read
+# those folders themselves.
 COMMON_SYSTEMS = [
     "nes", "snes", "n64", "gb", "gbc", "gba", "nds", "n3ds", "gc", "wii",
     "switch", "psx", "ps2", "psp", "genesis", "saturn", "dreamcast",
-    "arcade", "pico8", "xbox",
+    "arcade", "pico8", "xbox", "xbox360",
 ]
 
 # hakuX (original Xbox). rfandango/hakuX is the upstream project; the README
 # says its GitHub releases are the only official download. Other "hakuX"
 # repos are forks or look-alikes.
 HAKUX_REPO = "rfandango/hakuX"
+
+# Xendroid+ (Xbox 360), phforner0's continuation of XenDroid, built on Xenia.
+# Its README points to its GitHub releases; "latest" skips Preview builds.
+# Tags look like XenDroid-v222-b0faeae4, so the version comes from the
+# release name ("Xendroid+ 0.5.1"), which matches the APK's versionName.
+XENDROID_REPO = "phforner0/Xendroid-Plus"
+XENDROID_PKG = "xendroid.compose.fork"
 
 # DroidDeck (Steam / PC games, SteamOS-style). Its README says to download it
 # only from Droid-Deck/DroidDeck's GitHub releases; droiddeck.org, .com and
@@ -554,6 +563,13 @@ def latest_eden():
     raise RuntimeError("no stable release with an Android APK found")
 
 
+def latest_xendroid():
+    data = json.loads(http_get(f"https://api.github.com/repos/{XENDROID_REPO}/releases/latest"))
+    m = re.search(r"(\d+(?:\.\d+)+\S*)", data.get("name") or "")
+    version = m.group(1) if m else data.get("tag_name", "?")
+    return _release_from_assets("xendroid", version, data.get("assets", []))
+
+
 def latest_fdroid(pkg):
     """The build F-Droid currently suggests for a package."""
     data = json.loads(http_get(f"https://f-droid.org/api/v1/packages/{pkg}"))
@@ -592,6 +608,8 @@ APPS = [
     App("hakux", "hakuX", "Original Xbox", r"hakux",
         lambda: latest_github("hakux", HAKUX_REPO),
         f"https://github.com/{HAKUX_REPO}/releases"),
+    App("xendroid", "Xendroid+", "Xbox 360", rf"^{re.escape(XENDROID_PKG)}$",
+        latest_xendroid, f"https://github.com/{XENDROID_REPO}/releases"),
     App("droiddeck", "DroidDeck", "Steam / PC games", r"droiddeck",
         lambda: latest_github("droiddeck", DROIDDECK_REPO),
         f"https://github.com/{DROIDDECK_REPO}/releases"),
@@ -1162,6 +1180,14 @@ CHECKLIST = """
     [ ] Games must be ISO or XISO files - extract any .zip / .7z first
     [ ] Optional: a game's menu > Convert to XISO makes a smaller copy
     [ ] iiSU has no Xbox console yet, so start Xbox games from hakuX itself
+
+  Xendroid+ (Xbox 360 - experimental)
+    [ ] First-run assistant: choose ROMs/xbox360 as the games folder (no BIOS needed)
+    [ ] Games: ISO disc images, ZAR archives or Games on Demand (GOD) folders
+    [ ] Title updates and DLC: pick their folders in the assistant, or later in Settings
+    [ ] If a game has glitches, try a newer Turnip driver in its Driver manager
+    [ ] Some games run well, others glitch or don't boot - it varies game by game
+    [ ] iiSU has no Xbox 360 console yet, so start games from Xendroid+ itself
 
   DroidDeck (SteamOS-style Steam + Proton, plus a Linux desktop)
     [ ] Needs about 4 GB free (3 GB runtime + 1.1 GB desktop and emulators)
