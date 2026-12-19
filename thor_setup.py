@@ -2,8 +2,8 @@
 """
 thor_setup.py - Setup helper for an AYN Thor Pro (or most Android handhelds),
 run from a PC over ADB. Based on the TechDweeb Android handheld guide, using
-the iiSU frontend, ARMSX2 (PS2), Eden (Switch), Xendroid+ (Xbox 360) and DroidDeck
-(Steam + Proton).
+the iiSU frontend, ARMSX2 (PS2), ARMSX3 (PS3), Eden and Peanuts Native (Switch),
+Xendroid+ (Xbox 360) and DroidDeck (Steam + Proton).
 
 Run it with no options for a KIAUH-style menu:
 
@@ -44,7 +44,7 @@ APK_DIR = HERE / "apks"
 BIOS_DIR = HERE / "bios"
 ROMS_DIR = HERE / "roms"
 STATE_FILE = HERE / ".thor_state.json"
-VERSION = "4.5"
+VERSION = "4.6"
 
 # =====================================================================
 #  Tweakables
@@ -107,10 +107,12 @@ DOLPHIN_GFX_INI = {
 }
 
 # Package names used to recognise emulators (pre-installed or otherwise).
+# Peanuts Native is left out on purpose: its saves live inside the app, so the
+# "remove pre-installed emulators" step must never offer it.
 EMU_PATTERN = re.compile(
     r"retroarch|dolphin|ppsspp|citra|lime3ds|azahar|yuzu|sudachi|\beden|"
     r"suyu|skyline|sx2|drastic|melonds|mupen|redream|flycast|duckstation|"
-    r"mame4droid|m64plus|nethersx2|armsx2|winlator|vita3k|cemu|steamdeck|"
+    r"mame4droid|m64plus|nethersx2|armsx[23]|winlator|vita3k|cemu|steamdeck|"
     r"haku_?x|xemu|x1box|droiddeck|xendroid|xenia",
     re.I,
 )
@@ -121,11 +123,9 @@ PROTECTED = re.compile(r"^(android|com\.android|com\.google|com\.qualcomm|"
 IISU_PKG = "com.iisulauncher"
 
 # ROM folder names (iiSU's accepted folder names; also valid for ES-DE).
-# "xbox" and "xbox360" aren't iiSU consoles yet; hakuX and Xendroid+ read
-# those folders themselves.
 COMMON_SYSTEMS = [
     "nes", "snes", "n64", "gb", "gbc", "gba", "nds", "n3ds", "gc", "wii",
-    "switch", "psx", "ps2", "psp", "genesis", "saturn", "dreamcast",
+    "switch", "psx", "ps2", "ps3", "psp", "genesis", "saturn", "dreamcast",
     "arcade", "pico8", "xbox", "xbox360",
 ]
 
@@ -140,6 +140,17 @@ HAKUX_REPO = "rfandango/hakuX"
 # release name ("Xendroid+ 0.5.1"), which matches the APK's versionName.
 XENDROID_REPO = "phforner0/Xendroid-Plus"
 XENDROID_PKG = "xendroid.compose.fork"
+
+# ARMSX3 (PS3), an Android port of RPCS3 from the ARMSX2 team. com.armsx3.play
+# is its separate Google Play edition.
+ARMSX3_REPO = "ARMSX2/ARMSX3"
+ARMSX3_PKG = "com.armsx3"
+
+# Peanuts Native (Switch). Not an emulator: it rebuilds supported games from your
+# own dumps to run natively. Tags look like v0.2.2.1-1, but the APK's versionName
+# is 0.2.2.1, so the "-1" has to go or it would always look out of date.
+PEANUTS_REPO = "igawa6/peanuts-native"
+PEANUTS_PKG = "dev.nxnative.android.peanuts"
 
 # DroidDeck (Steam / PC games, SteamOS-style). Its README says to download it
 # only from Droid-Deck/DroidDeck's GitHub releases; droiddeck.org, .com and
@@ -463,7 +474,7 @@ def choose_apk(name, names, sdk):
     bad = re.compile(r"x86|armeabi|armv7|debug|chromeos|genshin|spoof")
     pool = [n for n in names if not bad.search(low[n])] or list(names)
 
-    if name == "armsx2":
+    if name in ("armsx2", "armsx3"):
         # e.g. ARMSX2-2.7-a13-armv8.2-sdk33.apk: newest build whose minimum
         # SDK the device meets; the armv8.0 "legacy" build only as a fallback.
         def sdk_of(n):
@@ -570,6 +581,13 @@ def latest_xendroid():
     return _release_from_assets("xendroid", version, data.get("assets", []))
 
 
+def latest_peanuts():
+    data = json.loads(http_get(f"https://api.github.com/repos/{PEANUTS_REPO}/releases/latest"))
+    tag = data.get("tag_name", "?")
+    m = re.search(r"\d+(?:\.\d+)+", tag)
+    return _release_from_assets("peanuts", m.group(0) if m else tag, data.get("assets", []))
+
+
 def latest_fdroid(pkg):
     """The build F-Droid currently suggests for a package."""
     data = json.loads(http_get(f"https://f-droid.org/api/v1/packages/{pkg}"))
@@ -603,8 +621,13 @@ APPS = [
     App("armsx2", "ARMSX2", "PS2", r"armsx2",
         lambda: latest_github("armsx2", "ARMSX2/ARMSX2"),
         "https://github.com/ARMSX2/ARMSX2/releases"),
+    App("armsx3", "ARMSX3", "PS3", rf"^{re.escape(ARMSX3_PKG)}$",
+        lambda: latest_github("armsx3", ARMSX3_REPO),
+        f"https://github.com/{ARMSX3_REPO}/releases"),
     App("eden", "Eden", "Switch", r"(^|\.)eden(\.|_|$)",
         latest_eden, "https://git.eden-emu.dev/eden-emu/eden/releases"),
+    App("peanuts", "Peanuts", "Switch (native)", rf"^{re.escape(PEANUTS_PKG)}$",
+        latest_peanuts, f"https://github.com/{PEANUTS_REPO}/releases"),
     App("hakux", "hakuX", "Original Xbox", r"haku_?x",
         lambda: latest_github("hakux", HAKUX_REPO),
         f"https://github.com/{HAKUX_REPO}/releases"),
@@ -1163,8 +1186,10 @@ def set_lock_screen(disabled):
 CHECKLIST = """
   iiSU (home screen)
     [ ] Settings > check each console uses the right emulator:
-          ps2 -> ARMSX2      switch -> Eden       n3ds -> Azahar
-          gc / wii -> Dolphin psp -> PPSSPP       everything else -> RetroArch
+          ps2 -> ARMSX2       ps3 -> ARMSX3       switch -> Eden
+          n3ds -> Azahar      psp -> PPSSPP       gc / wii -> Dolphin
+          xbox -> hakuX       everything else -> RetroArch
+        (PS3 with ARMSX3 needs iiSU 0.0.7.5 or newer)
     [ ] If ARMSX2 shows up as an Android app instead of an emulator, pick it
         by hand for PS2 (known iiSU issue #417); update iiSU if games won't launch
     [ ] Scrape artwork for your library
@@ -1185,16 +1210,35 @@ CHECKLIST = """
     [ ] Controller Port 1: automatic mapping; hide the touchscreen controls
     [ ] Graphics: Vulkan, upscale 3x, widescreen patches on
 
+  ARMSX3 (PS3)
+    [ ] Firmware: download PS3UPDAT.PUP from Sony's PS3 support site (it's free).
+        Put it in bios/ and copy it over, then pick it in ARMSX3's setup
+        ({sd}/BIOS). Installing it takes several minutes
+    [ ] Games folder = ROMs/ps3: .iso or .chd discs, .pkg installers, or extracted
+        game folders (the kind with PS3_GAME inside)
+    [ ] iiSU only lists .iso and .ps3 files for PS3; start other games from ARMSX3
+    [ ] PS3 is demanding - expect some games to run slowly or not at all
+
   Eden (Switch)
     [ ] Install keys: prod.keys (+ title.keys) from {sd}/BIOS
     [ ] Install firmware (dumped from your Switch); add games folder ROMs/switch
     [ ] Graphics: Vulkan; try Turnip GPU drivers if a game has glitches
 
+  Peanuts (Peanuts Native - Switch games rebuilt to run natively)
+    [ ] First run: allow file access, choose prod.keys from {sd}/BIOS, then your
+        firmware (a folder or .zip), then ROMs/switch as the games folder
+    [ ] Tap a game > Build. Most take 5 to 40 minutes, once per game
+    [ ] Only games on its supported list work, often with one exact game update;
+        use Eden for the rest
+    [ ] On the Thor, the bottom screen shows a map, party or items for some games
+    [ ] Start these games from Peanuts itself; iiSU's Switch console uses Eden
+    [ ] Never uninstall it to fix a problem - that deletes its saves and built games
+
   hakuX (original Xbox - not Xbox 360)
     [ ] First launch: choose ROMs/xbox as the games folder (no BIOS needed)
     [ ] Games must be ISO or XISO files - extract any .zip / .7z first
     [ ] Optional: a game's menu > Convert to XISO makes a smaller copy
-    [ ] iiSU has no Xbox console yet, so start Xbox games from hakuX itself
+    [ ] iiSU lists original Xbox now: pick hakuX for it, or start games from hakuX
 
   Xendroid+ (Xbox 360 - experimental)
     [ ] First-run assistant: choose ROMs/xbox360 as the games folder (no BIOS needed)
@@ -1202,7 +1246,8 @@ CHECKLIST = """
     [ ] Title updates and DLC: pick their folders in the assistant, or later in Settings
     [ ] If a game has glitches, try a newer Turnip driver in its Driver manager
     [ ] Some games run well, others glitch or don't boot - it varies game by game
-    [ ] iiSU has no Xbox 360 console yet, so start games from Xendroid+ itself
+    [ ] iiSU's Xbox 360 console only knows the original XenDroid, not Xendroid+,
+        so start games from Xendroid+ itself
 
   DroidDeck (SteamOS-style Steam + Proton, plus a Linux desktop)
     [ ] Needs about 4 GB free (3 GB runtime + 1.1 GB desktop and emulators)
@@ -1296,7 +1341,8 @@ def step_download():
     for app in APPS:
         say(f"  {app.name}:")
         fetch_apk(app)
-    say("\n  Eden needs your own prod.keys/title.keys + firmware; ARMSX2 needs a PS2 BIOS.")
+    say("\n  Eden needs your own prod.keys/title.keys + firmware; ARMSX2 needs a PS2 BIOS;")
+    say("  ARMSX3 needs PS3 firmware; Peanuts needs Switch prod.keys + firmware.")
 
 
 def step_install():
@@ -1642,6 +1688,9 @@ def menu_remove():
             label = pkg if label == "Other" else label
             warn = " iiSU is your home screen; Android will ask for another." \
                 if pkg == IISU_PKG else ""
+            if pkg == PEANUTS_PKG:
+                warn = (" Its saves and built games are stored inside the app and can be"
+                        " lost - back up your saves in Peanuts first.")
             if confirm(f"  Remove {label}?{warn}", default=False):
                 remove_package(pkg, label)
         back_to_menu()

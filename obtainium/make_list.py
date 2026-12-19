@@ -22,8 +22,13 @@ apps = [
    {"apkFilterRegEx": r"-vanilla-.*\.apk$", "versionExtractionRegEx": r"^(.+)$", "matchGroupToUse": "$1-vanilla"}, None),
   ("com.armsx2", "ARMSX2", "ARMSX2", GH + "ARMSX2/ARMSX2",
    {"apkFilterRegEx": r"-a13-armv8\.2-sdk33\.apk$"}, None),
+  ("com.armsx3", "ARMSX3", "ARMSX2", GH + "ARMSX2/ARMSX3",
+   {"apkFilterRegEx": r"-a13-armv8\.2-sdk33\.apk$"}, None),
   ("dev.eden.eden_emulator", "Eden", "eden-emu", "https://git.eden-emu.dev/eden-emu/eden",
    {"apkFilterRegEx": r"-standard\.apk$", "versionDetection": False}, "Codeberg"),
+  # Tags look like v0.2.2.1-1; the app itself reports 0.2.2.1.
+  ("dev.nxnative.android.peanuts", "Peanuts Native", "igawa6", GH + "igawa6/peanuts-native",
+   {"versionExtractionRegEx": r"\d+(\.\d+)+", "matchGroupToUse": "0"}, None),
   ("com.rfandango.haku_x", "hakuX", "rfandango", GH + "rfandango/hakuX", {}, None),
   ("xendroid.compose.fork", "Xendroid+", "phforner0", GH + "phforner0/Xendroid-Plus",
    {"releaseTitleAsVersion": True, "versionExtractionRegEx": r"\d+(\.\d+)+", "matchGroupToUse": "0"}, None),

@@ -26,7 +26,9 @@ Snapdragon 8 Gen 2.
 | [PPSSPP](https://www.ppsspp.org) | PSP | ppsspp.org | latest |
 | [Azahar](https://github.com/azahar-emu/azahar) | 3DS | GitHub releases | non-Play-Store ("vanilla") APK |
 | [ARMSX2](https://github.com/ARMSX2/ARMSX2) | PS2 | GitHub releases | the build for your Android version |
+| [ARMSX3](https://github.com/ARMSX2/ARMSX3) | PS3 | GitHub releases | the build for your Android version |
 | [Eden](https://eden-emu.dev) | Switch | git.eden-emu.dev | latest stable, Standard APK |
+| [Peanuts Native](https://github.com/igawa6/peanuts-native) | Switch games rebuilt to run natively | GitHub releases | latest release (skips betas) |
 | [hakuX](https://github.com/rfandango/hakuX) | Original Xbox | GitHub releases | latest APK |
 | [Xendroid+](https://github.com/phforner0/Xendroid-Plus) | Xbox 360 (experimental) | GitHub releases | latest Stable release (skips Preview builds) |
 | [DroidDeck](https://github.com/Droid-Deck/DroidDeck) | Steam / PC games, SteamOS-style | GitHub releases | latest APK (the plain one, not `-antutu`, `-ludashi` or `-pubg`) |
@@ -60,10 +62,11 @@ repository doesn't contain any APKs.
 
    ```
    apks/   optional: extra APKs to install (the script downloads the apps itself)
-   bios/   BIOS files, PS2 BIOS (ARMSX2), Switch prod.keys / title.keys (Eden)
+   bios/   BIOS files, PS2 BIOS (ARMSX2), PS3 firmware PS3UPDAT.PUP (ARMSX3),
+           Switch prod.keys / title.keys (Eden) and firmware (Eden, Peanuts Native)
    roms/   one folder per system, named the way iiSU expects:
            nes snes n64 gb gbc gba nds n3ds gc wii switch
-           psx ps2 psp genesis saturn dreamcast arcade pico8 xbox xbox360
+           psx ps2 ps3 psp genesis saturn dreamcast arcade pico8 xbox xbox360
    ```
 
 3. Plug in the Thor and double-click **`Thor Setup.bat`** (Windows) or **`Thor Setup.command`**
@@ -81,7 +84,7 @@ For full step-by-step instructions, see the
 
 ```
 ╔════════════════════════════════════════════════════════════════════════╗
-║                       AYN Thor Setup Helper 4.5                        ║
+║                       AYN Thor Setup Helper 4.6                        ║
 ╠════════════════════════════════════════════════════════════════════════╣
 ║ Device        AYN Thor - Android 13                                    ║
 ║ SD card       /storage/1A2B-3C4D - 409.0 GB free of 476.7 GB           ║
@@ -140,18 +143,31 @@ The original one-shot options still work, and passing any of them skips the menu
 | Dolphin: Vulkan, 3x resolution, Hybrid Ubershaders, widescreen | ✅ |
 | iiSU as the home screen, lock screen off | ✅ |
 | iiSU first run (choose ROM and media folders) | ⚠️ guided; Android requires taps on the device |
-| Cores, controller mapping, PS2 BIOS, Switch keys and firmware, Steam sign-in | ❌ printed as a checklist |
+| Cores, controller mapping, PS2 BIOS, PS3 firmware, Switch keys and firmware, Steam sign-in | ❌ printed as a checklist |
 
 ## Notes
 
 - **iiSU** is alpha software. If it lists ARMSX2 as an Android app rather than an emulator
   ([iiSU #417](https://github.com/iisu-network/iiSU/issues/417)), choose it for PS2 by hand.
+- **ARMSX3** emulates the PS3. It's an Android port of RPCS3 from the ARMSX2 team. It needs the
+  official PS3 firmware, `PS3UPDAT.PUP`, which Sony offers free on its PS3 support site; pick it in
+  ARMSX3's first-run setup. Put games in `roms/ps3` as ISO or CHD discs, PKG installers, or extracted
+  game folders. iiSU 0.0.7.5 and newer can start PS3 games with ARMSX3, but it only lists `.iso` and
+  `.ps3` files, so start the others from ARMSX3. PS3 is demanding, so don't expect every game to run well.
+- **Peanuts Native** (shown as *Peanuts* in the menu) isn't an emulator. It rebuilds a Switch game
+  from your own dump so it runs directly on the Thor, and it can show a map, your party or items on
+  the bottom screen. Building takes about 5 to 40 minutes, once per game. Only the games on
+  [its list](https://github.com/igawa6/peanuts-native#supported-games) work, often with one exact game
+  update, so keep Eden for the rest. It needs your own `prod.keys` and firmware, and reads the same
+  `roms/switch` folder as Eden. Start its games from Peanuts Native, because iiSU doesn't list it.
+  **Don't uninstall it to fix a problem:** that deletes its saves and built games. Updating is safe.
 - **hakuX** emulates the *original* Xbox, not the Xbox 360. It needs no BIOS. Games must be ISO or
-  XISO files in `roms/xbox`. iiSU doesn't list original Xbox yet, so start those games from hakuX.
+  XISO files in `roms/xbox`. iiSU 0.0.7.5 lists original Xbox and can start those games with hakuX.
 - **Xendroid+** emulates the Xbox 360. It's experimental: some games run well, others glitch or
   don't boot. It needs no BIOS. Put ISO disc images, ZAR archives or Games on Demand (GOD) folders
-  in `roms/xbox360`, and choose that folder in Xendroid+'s first-run assistant. iiSU doesn't list
-  Xbox 360 yet, so start those games from Xendroid+. The script installs only Stable releases, not
+  in `roms/xbox360`, and choose that folder in Xendroid+'s first-run assistant. iiSU's
+  Xbox 360 console only knows the original XenDroid, so start those games from Xendroid+.
+  The script installs only Stable releases, not
   Preview builds. Xendroid+ has its own package name (`xendroid.compose.fork`), so it doesn't replace
   the original XenDroid if you have that.
 - **DroidDeck** is another way to play Steam and PC games, with a SteamOS-style Gaming Mode and
@@ -184,8 +200,8 @@ Helper's apps, [`obtainium/thor-setup-apps.json`](obtainium/thor-setup-apps.json
 Obtainium then checks the same official sources as the script and offers each update on the Thor.
 
 The list picks the same builds as the script: Azahar's vanilla APK, the plain DroidDeck APK, Eden's
-Standard APK, the 64-bit RetroArch and Obtainium APKs, and the ARMSX2 build for Android 13 (the
-Thor's version). It puts the apps in a "Thor Setup" category.
+Standard APK, the 64-bit RetroArch and Obtainium APKs, and the ARMSX2 and ARMSX3 builds for Android 13
+(the Thor's version). It puts the apps in a "Thor Setup" category.
 
 - **Dolphin isn't in the list.** Its download page blocks Obtainium, so keep updating Dolphin with
   the Setup Helper's *Update apps*.

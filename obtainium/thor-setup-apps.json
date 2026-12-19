@@ -61,6 +61,18 @@
       ]
     },
     {
+      "id": "com.armsx3",
+      "url": "https://github.com/ARMSX2/ARMSX3",
+      "author": "ARMSX2",
+      "name": "ARMSX3",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"apkFilterRegEx\": \"-a13-armv8\\\\.2-sdk33\\\\.apk$\"}",
+      "categories": [
+        "Thor Setup"
+      ]
+    },
+    {
       "id": "dev.eden.eden_emulator",
       "url": "https://git.eden-emu.dev/eden-emu/eden",
       "author": "eden-emu",
@@ -72,6 +84,18 @@
         "Thor Setup"
       ],
       "overrideSource": "Codeberg"
+    },
+    {
+      "id": "dev.nxnative.android.peanuts",
+      "url": "https://github.com/igawa6/peanuts-native",
+      "author": "igawa6",
+      "name": "Peanuts Native",
+      "installedVersion": null,
+      "latestVersion": "unknown",
+      "additionalSettings": "{\"versionExtractionRegEx\": \"\\\\d+(\\\\.\\\\d+)+\", \"matchGroupToUse\": \"0\"}",
+      "categories": [
+        "Thor Setup"
+      ]
     },
     {
       "id": "com.rfandango.haku_x",
