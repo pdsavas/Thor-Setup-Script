@@ -112,7 +112,7 @@ don't have permission, run `chmod +x "Thor Setup.command"` in Terminal once, or 
 `python3 thor_setup.py` instead.
 
 For full step-by-step instructions, see the
-[setup guide (PDF)](docs/AYN%20Thor%20Pro%20Setup%20Script%20Guide.pdf).
+[setup guide (PDF)](docs/Android%20Handheld%20Setup%20Script%20Guide.pdf).
 
 ## The menu
 
