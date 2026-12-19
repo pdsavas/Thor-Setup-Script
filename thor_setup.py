@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
-thor_setup.py - Setup helper for an AYN Thor Pro (or most Android handhelds),
-run from a PC over ADB. Based on the TechDweeb Android handheld guide, using
+thor_setup.py - Setup helper for the AYN Thor and other Android gaming handhelds,
+run from a PC over ADB. It reads the connected handheld's chip, memory, Android
+version and screens, and picks apps and settings to suit. Based on the
+TechDweeb Android handheld guide, using
 the iiSU frontend, ARMSX2 (PS2), ARMSX3 (PS3), Eden and Peanuts Native (Switch),
 Xendroid+ (Xbox 360) and DroidDeck (Steam + Proton).
 
@@ -9,7 +11,7 @@ Run it with no options for a KIAUH-style menu:
 
     python thor_setup.py
 
-The menu shows the Thor, its SD card and every app's installed version, and
+The menu shows the handheld, its SD card and every app's installed version, and
 lets you install, update and remove apps, copy games and BIOS files, apply
 emulator settings and change device settings.
 
@@ -44,7 +46,7 @@ APK_DIR = HERE / "apks"
 BIOS_DIR = HERE / "bios"
 ROMS_DIR = HERE / "roms"
 STATE_FILE = HERE / ".thor_state.json"
-VERSION = "4.6"
+VERSION = "5.0"
 
 # =====================================================================
 #  Tweakables
@@ -56,9 +58,11 @@ K = {
     "L1": "102", "R1": "103", "L2": "104", "R2": "105",
     "L3": "106", "R3": "107", "START": "108", "SELECT": "109",
 }
-# D-pad: most handhelds report it as a hat ("h0up"). If D-pad hotkeys
-# don't work, change these to "19", "20", "21", "22" (Android keycodes).
+# D-pad: most handhelds report it as a hat ("h0up"). Handhelds that report four
+# buttons are detected and get "19", "20", "21", "22" (Android keycodes) instead.
+# If D-pad hotkeys still don't work, change these yourself and they're used as is.
 DPAD = {"UP": "h0up", "DOWN": "h0down", "LEFT": "h0left", "RIGHT": "h0right"}
+DPAD_KEYS = {"h0up": "19", "h0down": "20", "h0left": "21", "h0right": "22"}
 
 RETROARCH_SETTINGS = {
     # User Interface
@@ -94,17 +98,9 @@ RETROARCH_SETTINGS = {
     # Directories are filled in at runtime from the SD card path.
 }
 
-# Dolphin: the Thor Pro's Adreno 740 handles 3x + Vulkan comfortably.
+# Dolphin. The resolution, shader and widescreen settings depend on the handheld;
+# see dolphin_gfx().
 DOLPHIN_INI = {"Core": {"GFXBackend": "Vulkan"}}
-DOLPHIN_GFX_INI = {
-    "Settings": {
-        "InternalResolution": "3",
-        "ShaderCompilationMode": "2",           # Hybrid Ubershaders
-        "WaitForShadersBeforeStarting": "True", # compile before starting
-        "AspectRatio": "1",                     # Force 16:9
-        "wideScreenHack": "True",
-    }
-}
 
 # Package names used to recognise emulators (pre-installed or otherwise).
 # Peanuts Native is left out on purpose: its saves live inside the app, so the
@@ -435,6 +431,239 @@ def _parse_axml(d):
 
 
 # =====================================================================
+#  What the connected handheld can do
+# =====================================================================
+
+# Chip code -> (name, graphics chip). Only used for display, and to work out
+# the graphics chip when Android won't say. A chip that isn't here still works:
+# everything that matters is read from the device itself.
+CHIPS = {
+    "SM8750": ("Snapdragon 8 Elite", "Adreno 830"), "CQ8725S": ("Snapdragon 8 Elite", "Adreno 830"),
+    "SM8650": ("Snapdragon 8 Gen 3", "Adreno 750"), "SM8550": ("Snapdragon 8 Gen 2", "Adreno 740"),
+    "QCS8550": ("Snapdragon 8 Gen 2", "Adreno 740"), "SG8275": ("Snapdragon G3x Gen 2", "Adreno 740"),
+    "SM8475": ("Snapdragon 8+ Gen 1", "Adreno 730"), "SM8450": ("Snapdragon 8 Gen 1", "Adreno 730"),
+    "SM8350": ("Snapdragon 888", "Adreno 660"), "SM8250": ("Snapdragon 865", "Adreno 650"),
+    "SM8150": ("Snapdragon 855", "Adreno 640"), "SDM845": ("Snapdragon 845", "Adreno 630"),
+    "SM6115": ("Snapdragon 662", "Adreno 610"), "SM6125": ("Snapdragon 665", "Adreno 610"),
+    "QCS6125": ("Dragonwing QCS6125", "Adreno 610"),
+    "MT6989": ("Dimensity 9300", "Immortalis-G720"), "MT6897": ("Dimensity 8300", "Mali-G615"),
+    "MT6896": ("Dimensity 8200", "Mali-G610"), "MT6891": ("Dimensity 1100", "Mali-G77"),
+    "MT6877": ("Dimensity 900", "Mali-G68"), "MT6789": ("Helio G99", "Mali-G57"),
+    "MT6785": ("Helio G90", "Mali-G76"),
+    "UMS9620": ("Unisoc T820", "Mali-G57"), "T820": ("Unisoc T820", "Mali-G57"),
+    "UMS512": ("Unisoc T618", "Mali-G52"), "T618": ("Unisoc T618", "Mali-G52"),
+    "RK3588": ("Rockchip RK3588", "Mali-G610"), "RK3568": ("Rockchip RK3568", "Mali-G52"),
+    "RK3566": ("Rockchip RK3566", "Mali-G52"),
+}
+
+# Built-in second screens. Screens are counted on the device, but these models'
+# names settle it (the RG DS has two identical panels, which would otherwise
+# look like the phantom copy some single-screen handhelds report).
+DUAL_SCREEN_MODELS = re.compile(r"\bthor\b|pocket ?ds\b|rg[ _-]?ds\b|pocket ?duo", re.I)
+
+HW_QUERY = (
+    "for p in ro.soc.model ro.board.platform ro.hardware ro.product.cpu.abilist; "
+    "do echo \"$p=$(getprop $p)\"; done; "
+    "echo \"kgsl=$(cat /sys/class/kgsl/kgsl-3d0/gpu_model 2>/dev/null)\"; "
+    "grep -m1 MemTotal /proc/meminfo; grep -m1 Features /proc/cpuinfo; "
+    "dumpsys SurfaceFlinger 2>/dev/null | grep -m1 GLES:; "
+    "dumpsys display 2>/dev/null | grep 'DisplayDeviceInfo{'; "
+    "echo ---INPUT---; getevent -lp 2>/dev/null")
+
+
+def adreno_number(gpu):
+    m = re.search(r"adreno\D*?(\d{3})", gpu or "", re.I)
+    return int(m.group(1)) if m else None
+
+
+def gpu_tier(gpu):
+    """0 (retro only) to 5 (Snapdragon 8 Gen 2 class, like the Thor Pro), or None
+    if the graphics chip isn't recognised."""
+    n = adreno_number(gpu)
+    if n:
+        if n >= 900 or 830 <= n < 900 or 740 <= n < 800:
+            return 5
+        if 820 <= n < 830 or 730 <= n < 740:
+            return 4
+        if n >= 700 or 650 <= n < 700:
+            return 3
+        if 618 <= n < 650 or n == 540:
+            return 2
+        return 1 if n >= 600 else 0
+    # Qualcomm's handheld "G" chips use letters: A1x = G1, A2x = G2, A3x = G3.
+    m = re.search(r"adreno\W*A(\d)\d\b", gpu or "", re.I)
+    if m:
+        return {"1": 1, "2": 3}.get(m.group(1), 5)
+    m = re.search(r"(?:mali|immortalis)-?\s*([GT])(\d+)", gpu or "", re.I)
+    if m:
+        n = int(m.group(2))
+        if m.group(1).upper() == "T" or n in (31, 51, 52) or 300 <= n < 400:
+            return 0
+        tiers = {57: 1, 68: 2, 71: 2, 72: 2, 76: 2, 77: 3, 78: 3, 610: 3, 615: 4, 710: 4,
+                 715: 5, 720: 5, 725: 5, 925: 5}
+        return tiers.get(n)
+    return None
+
+
+def read_hardware(text, model):
+    """Turn HW_QUERY's output into the facts the rest of the script uses."""
+    main, _, pads = text.partition("---INPUT---")
+    prop = dict(l.strip().split("=", 1) for l in main.splitlines()
+                if re.match(r"\s*(ro\.[\w.]+|kgsl)=", l))
+    codes = " ".join(prop.get(k, "") for k in ("ro.soc.model", "ro.board.platform",
+                                              "ro.hardware")).upper()
+    chip = next((v for k, v in CHIPS.items() if k in codes), None)
+    m = re.search(r"GLES:\s*[^,]*,\s*([^,]+)", main)
+    gpu = re.sub(r"\s*\(TM\)", "", m.group(1)).strip() if m else ""
+    if not re.search(r"adreno|mali|immortalis|powervr|xclipse", gpu, re.I):
+        k = re.match(r"adreno\D*?(\d{3}|A\d\d)", prop.get("kgsl", ""), re.I)
+        gpu = f"Adreno {k.group(1)}" if k else (chip[1] if chip else "")
+    kb = re.search(r"MemTotal:\s*(\d+)", main)
+    ram = None
+    if kb:   # Android reports a bit less than what's on the box
+        real = int(kb.group(1)) / 1048576
+        ram = next((s for s in (1, 2, 3, 4, 6, 8, 12, 16, 24, 32) if s >= real), round(real))
+    f = re.search(r"Features\s*:\s*(.+)", main)
+    feats = set(f.group(1).split()) if f else None
+    abis = prop.get("ro.product.cpu.abilist", "")
+
+    panels = {}
+    for uid, w, h, kind in re.findall(
+            r'DisplayDeviceInfo\{"[^"]*": uniqueId="([^"]*)", (\d+) x (\d+),.*?, type (\w+)', main):
+        if kind in ("INTERNAL", "BUILT_IN"):
+            panels.setdefault(uid, (max(int(w), int(h)), min(int(w), int(h))))
+    sizes = list(panels.values())
+    first = sizes[0] if sizes else None
+    # A second built-in display the same size as the first is a phantom copy
+    # (the AYN Odin 2 reports one), not a screen you can see.
+    dual = DUAL_SCREEN_MODELS.search(model) or any(s != first for s in sizes[1:])
+
+    # How the D-pad reports itself: as a "hat", or as four buttons.
+    dpad = None
+    for block in re.split(r"(?m)^add device", pads):
+        if re.search(r"BTN_(GAMEPAD|SOUTH|A)\b", block):
+            if "ABS_HAT0X" in block:
+                dpad = "hat"
+                break
+            if "BTN_DPAD_UP" in block:
+                dpad = "keys"
+    return {
+        "chip": chip[0] if chip else prop.get("ro.soc.model") or prop.get("ro.board.platform") or "",
+        "gpu": gpu, "tier": gpu_tier(gpu), "ram": ram,
+        "arm64": "arm64-v8a" in abis if abis else True,
+        "lse": "atomics" in feats if feats else True,                    # ARMv8.1
+        "armv82": {"atomics", "asimdhp"} <= feats if feats else True,    # ARMv8.2
+        "screens": 2 if dual else 1, "size": first, "dpad": dpad,
+    }
+
+
+def hw(key):
+    return (STATE.get("hw") or {}).get(key)
+
+
+def is_adreno():
+    return "adreno" in (hw("gpu") or "").lower()
+
+
+def screens():
+    """1 or 2: what you chose in Device settings, or else what was detected."""
+    dev = STATE.get("device") or {}
+    return load_saved().get("screens", {}).get(dev.get("serial")) or hw("screens") or 1
+
+
+def wide_screen():
+    """False on squarer screens (4:3, 3:2, 1:1), where 16:9 settings look wrong."""
+    size = hw("size")
+    return not size or size[0] / size[1] >= 1.6
+
+
+def by_tier(values, unknown=2):
+    """Pick from six values, weakest graphics chip first."""
+    tier = hw("tier")
+    return values[unknown if tier is None else tier]
+
+
+def device_name():
+    """"the Thor", "the Retroid Pocket 5" ... or "your handheld" before one is connected."""
+    model = (STATE.get("device") or {}).get("model")
+    if not model:
+        return "your handheld"
+    return "the Thor" if re.search(r"\bthor\b", model, re.I) else f"the {model}"
+
+
+# Oldest Android version (API level) each app is useful on, from its APK or its
+# own requirements.
+MIN_SDK = {"iisu": 30, "dolphin": 24, "ppsspp": 21, "azahar": 29, "armsx2": 26, "armsx3": 29,
+           "eden": 29, "peanuts": 33, "hakux": 28, "xendroid": 29, "droiddeck": 26,
+           "obtainium": 26, "jamesdsp": 29}
+ANDROID = {21: "5", 24: "7", 26: "8", 28: "9", 29: "10", 30: "11", 33: "13"}
+
+
+def rate_app(app):
+    """("ok" / "poor" / "no", reason) for this app on the connected handheld.
+    "no" can't run at all; "poor" installs, but isn't likely to be worth it."""
+    key, tier, ram = app.key, hw("tier"), hw("ram")
+    if STATE["sdk"] < MIN_SDK.get(key, 0):
+        return "no", f"needs Android {ANDROID[MIN_SDK[key]]} or newer"
+    if not STATE.get("hw"):
+        return "ok", ""
+    if not hw("arm64") and key not in ("iisu", "ppsspp", "jamesdsp"):
+        return "no", "needs a 64-bit version of Android"
+    if key == "armsx3" and not hw("lse"):
+        return "no", "this processor is too old for it"
+    if tier is None:
+        return "ok", ""       # unknown graphics chip: don't guess
+
+    slow = "most games would be too slow"
+    if key in ("dolphin", "azahar") and tier < 1:
+        return "poor", slow
+    if key == "armsx2" and (tier < 1 or not hw("armv82")):
+        return "poor", slow
+    if key in ("eden", "peanuts", "hakux") and tier < 3:
+        return "poor", slow
+    if key in ("armsx3", "xendroid") and tier < 4:
+        return "poor", slow
+    if key in ("peanuts", "hakux", "xendroid") and not is_adreno():
+        return "poor", "made for Snapdragon graphics"
+    if key == "droiddeck" and (not is_adreno() or tier < 4):
+        return "poor", "experimental on this chip"
+    if key in ("eden", "peanuts", "armsx3", "xendroid", "droiddeck") and ram and ram < 6:
+        return "poor", "needs more memory"
+    return "ok", ""
+
+
+def want_app(app):
+    """Used when installing: skip what can't run, ask about the doubtful."""
+    level, why = rate_app(app)
+    if level == "no":
+        say(c(f"\n  {app.name}: skipped - {why}.", "yellow"))
+        return False
+    if level == "poor":
+        say(c(f"\n  {app.name} ({app.purpose}) - {why}.", "yellow"))
+        return confirm(f"  Install {app.name} anyway?", default=False)
+    return True
+
+
+def armsx_build():
+    """Which ARMSX2 / ARMSX3 download fits: a15, a13, a11 or legacy."""
+    sdk = STATE["sdk"]
+    if STATE.get("hw") and not hw("armv82"):
+        return "legacy"
+    return "a15" if sdk >= 35 else "a13" if sdk >= 33 else "a11" if sdk >= 30 else "legacy"
+
+
+def eden_build():
+    """"standard", or "legacy", which Eden makes "for Snapdragon 865 and other
+    unsupported chipsets". The two install as separate apps, so a copy that's
+    already there keeps its own kind."""
+    if STATE.get("eden_installed"):
+        return STATE["eden_installed"]
+    n = adreno_number(hw("gpu"))
+    old = STATE.get("hw") and ((n and n < 700) or not hw("armv82") or hw("tier") in (0, 1, 2))
+    return "legacy" if old or STATE["sdk"] < 33 else "standard"
+
+
+# =====================================================================
 #  Versions
 # =====================================================================
 
@@ -475,22 +704,22 @@ def choose_apk(name, names, sdk):
     pool = [n for n in names if not bad.search(low[n])] or list(names)
 
     if name in ("armsx2", "armsx3"):
-        # e.g. ARMSX2-2.7-a13-armv8.2-sdk33.apk: newest build whose minimum
-        # SDK the device meets; the armv8.0 "legacy" build only as a fallback.
+        # e.g. ARMSX2-2.7-a13-armv8.2-sdk33.apk: the newest build whose minimum
+        # Android the device meets; "legacy" for older processors and Androids.
         def sdk_of(n):
             m = re.search(r"sdk(\d+)", low[n])
             return int(m.group(1)) if m else 0
-        fits = [n for n in pool if sdk_of(n) <= sdk and "legacy" not in low[n]]
-        if fits:
-            return max(fits, key=sdk_of)
         legacy = [n for n in pool if "legacy" in low[n]]
+        fits = [n for n in pool if sdk_of(n) <= sdk and n not in legacy]
+        if fits and not (legacy and armsx_build() == "legacy"):
+            return max(fits, key=sdk_of)
         return (legacy or pool)[0]
 
     if name == "eden":
-        # Eden ships Standard / Genshin-spoof / Legacy; Standard is recommended.
-        std = [n for n in pool if "standard" in low[n]]
-        if std:
-            return std[0]
+        # Eden ships Standard / Genshin-spoof / Legacy builds.
+        kind = [n for n in pool if eden_build() in low[n]]
+        if kind:
+            return kind[0]
         pool = [n for n in pool if "legacy" not in low[n]] or pool
 
     if name == "droiddeck":
@@ -650,7 +879,8 @@ APP_BY_KEY = {a.key: a for a in APPS}
 #  Remembering which package belongs to which app
 # =====================================================================
 
-STATE = {"sd": None, "sdk": 33, "device": None, "latest": {}}
+STATE = {"sd": None, "sdk": 33, "device": None, "latest": {}, "hw": None,
+         "eden_installed": None}
 
 
 def load_saved():
@@ -661,8 +891,12 @@ def load_saved():
 
 
 def save_package(key, pkg):
+    save_value("packages", key, pkg)
+
+
+def save_value(group, key, value):
     data = load_saved()
-    data.setdefault("packages", {})[key] = pkg
+    data.setdefault(group, {})[key] = value
     try:
         STATE_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
     except OSError:
@@ -690,6 +924,8 @@ def app_packages(pkgs=None):
         if not found:
             found = next((p for p in sorted(pkgs) if app.pattern.search(p)), None)
         out[app.key] = found
+    eden = out.get("eden")
+    STATE["eden_installed"] = None if not eden else "legacy" if "legacy" in eden else "standard"
     return out
 
 
@@ -792,11 +1028,12 @@ def detect_device():
     if ARGS.serial:
         devices = [d for d in devices if d[0] == ARGS.serial]
     if not devices:
-        return ("No device found. On the Thor: Settings > About device > tap 'Build number' "
+        return ("No device found. On your handheld: Settings > About device > tap 'Build number' "
                 "7 times, then Developer options > USB debugging ON. Plug it in and accept "
                 "the prompt.")
     if any(state == "unauthorized" for _, state in devices):
-        return "The Thor shows as 'unauthorized': unlock it and tap Allow on the USB debugging prompt."
+        return ("Your handheld shows as 'unauthorized': unlock it and tap Allow on the USB "
+                "debugging prompt.")
     if len(devices) > 1:
         return "MULTIPLE"
     out = shell("getprop ro.product.brand; getprop ro.product.model; "
@@ -807,8 +1044,11 @@ def detect_device():
     brand, model, release, sdk = (l.strip() for l in lines)
     if sdk.isdigit():
         STATE["sdk"] = int(sdk)
-    STATE["device"] = {"brand": brand, "model": model, "android": release,
-                       "serial": devices[0][0]}
+    serial = devices[0][0]
+    if not STATE["hw"] or (STATE["device"] or {}).get("serial") != serial:
+        STATE["hw"] = read_hardware(shell(HW_QUERY, check=False), model)
+        STATE["latest"], STATE["eden_installed"] = {}, None
+    STATE["device"] = {"brand": brand, "model": model, "android": release, "serial": serial}
     sd = next((f"/storage/{n}" for n in storage.split()
                if re.fullmatch(r"[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}", n)), None)
     STATE["sd"] = sd
@@ -896,17 +1136,42 @@ def grant_jamesdsp(pkg):
 
 
 OBTAINIUM_LIST = HERE / "obtainium" / "thor-setup-apps.json"
-OBTAINIUM_LIST_ON_THOR = "/sdcard/Download/thor-setup-apps.json"
+OBTAINIUM_LIST_ON_DEVICE = "/sdcard/Download/thor-setup-apps.json"
+
+
+def tailored_obtainium_list():
+    """The Obtainium list with only the apps that suit this handheld (or are on it
+    already), tracking the same builds this script installs."""
+    data = json.loads(OBTAINIUM_LIST.read_text(encoding="utf-8"))
+    mapping = app_packages()
+    keep = []
+    for entry in data["apps"]:
+        app = next((a for a in APPS if a.pattern.search(entry["id"])), None)
+        if app and not mapping[app.key] and rate_app(app)[0] != "ok":
+            continue
+        settings = json.loads(entry["additionalSettings"])
+        if app and app.key in ("armsx2", "armsx3"):
+            settings["apkFilterRegEx"] = rf"-{armsx_build()}-.*\.apk$"
+        if app and app.key == "eden" and eden_build() == "legacy":
+            entry["id"] = "dev.legacy.eden_emulator"
+            settings["apkFilterRegEx"] = r"-legacy\.apk$"
+        entry["additionalSettings"] = json.dumps(settings)
+        keep.append(entry)
+    data["apps"] = keep
+    return data
 
 
 def copy_obtainium_list(pkg=None):
-    """Put the Obtainium import list in the Thor's Download folder."""
+    """Put the Obtainium import list in the handheld's Download folder."""
     if not OBTAINIUM_LIST.exists():
         return
     try:
-        adb("push", str(OBTAINIUM_LIST), OBTAINIUM_LIST_ON_THOR)
-        say(f"    copied the Obtainium app list to {OBTAINIUM_LIST_ON_THOR}")
-    except RuntimeError as e:
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / OBTAINIUM_LIST.name
+            local.write_text(json.dumps(tailored_obtainium_list(), indent=2), encoding="utf-8")
+            adb("push", str(local), OBTAINIUM_LIST_ON_DEVICE)
+        say(f"    copied the Obtainium app list to {OBTAINIUM_LIST_ON_DEVICE}")
+    except (RuntimeError, ValueError, KeyError) as e:
         say(c(f"    couldn't copy the Obtainium app list ({e})", "yellow"))
 
 
@@ -938,6 +1203,12 @@ def install_apk(path, label=None):
         if "VERSION_DOWNGRADE" in out:
             say(c("    The installed copy is newer than this APK - leaving it alone.", "yellow"))
             return pkg_in_apk
+        if "OLDER_SDK" in out:
+            say(c("    This app needs a newer version of Android than this handheld has.", "yellow"))
+            return None
+        if "NO_MATCHING_ABIS" in out:
+            say(c("    This app isn't made for this handheld's processor.", "yellow"))
+            return None
         say(c(f"    FAILED: {out.splitlines()[-1] if out else 'unknown error'}", "red"))
         return None
     say(c("    installed", "green"))
@@ -1104,11 +1375,11 @@ def configure_retroarch():
     cfg = f"/storage/emulated/0/Android/data/{pkg}/files/retroarch.cfg"
     if not remote_exists(cfg):
         launch(pkg)
-        pause("RetroArch just opened on the Thor. Grant storage permission if asked, wait "
+        pause(f"RetroArch just opened on {device_name()}. Grant storage permission if asked, wait "
               "for it to finish first-time setup, then Main Menu > Quit RetroArch.")
     shell(f"am force-stop {pkg}", check=False)
     if not remote_exists(cfg):
-        say(f"  Couldn't find {cfg} - open RetroArch once on the Thor, then try again.")
+        say(f"  Couldn't find {cfg} - open RetroArch once on {device_name()}, then try again.")
         return
     sd = storage_root()
     settings = dict(RETROARCH_SETTINGS)
@@ -1117,11 +1388,28 @@ def configure_retroarch():
         "savefile_directory": f"{sd}/saves",
         "savestate_directory": f"{sd}/states",
     })
+    if hw("dpad") == "keys":
+        settings = {k: DPAD_KEYS.get(v, v) for k, v in settings.items()}
     edit_remote_file(cfg, lambda t: merge_retroarch_cfg(t, settings))
     say(c(f"  Wrote {len(settings)} settings to retroarch.cfg (backup: retroarch.cfg.bak)",
           "green"))
     say("  Hotkeys: Select = hotkey, +A menu, +Start quit, +R1/L1 save/load,")
     say("           +R2 fast-forward, +L2 slow-mo, +Y screenshot, L3+R3 menu.")
+
+
+DOLPHIN_RES = [1, 1, 1, 2, 3, 3]     # by graphics tier, weakest first
+
+
+def dolphin_gfx():
+    """Dolphin graphics settings for this handheld (3x on the Thor Pro)."""
+    wide, weak = wide_screen(), hw("tier") in (0, 1)
+    return {"Settings": {
+        "InternalResolution": str(by_tier(DOLPHIN_RES)),
+        "ShaderCompilationMode": "0" if weak else "2",   # Specialized / Hybrid Ubershaders
+        "WaitForShadersBeforeStarting": "True",          # compile before starting
+        "AspectRatio": "1" if wide else "0",             # Force 16:9 / Auto
+        "wideScreenHack": "True" if wide else "False",
+    }}
 
 
 def configure_dolphin():
@@ -1134,10 +1422,14 @@ def configure_dolphin():
         launch(pkg)
         pause("Dolphin just opened. Let it finish starting (grant permissions), then close it.")
     shell(f"am force-stop {pkg}", check=False)
+    gfx = dolphin_gfx()
     edit_remote_file(f"{base}/Dolphin.ini", lambda t: merge_ini(t, DOLPHIN_INI))
-    edit_remote_file(f"{base}/GFX.ini", lambda t: merge_ini(t, DOLPHIN_GFX_INI))
-    say(c("  Set: Vulkan, 3x internal res, Hybrid Ubershaders, compile shaders first,", "green"))
-    say(c("       16:9 + widescreen hack. (Drop to 2x or OpenGL if a game misbehaves.)", "green"))
+    edit_remote_file(f"{base}/GFX.ini", lambda t: merge_ini(t, gfx))
+    shape = ("16:9 + widescreen hack" if wide_screen()
+             else "original picture shape, as this screen isn't widescreen")
+    say(c(f"  Set for {device_name()}: Vulkan, {by_tier(DOLPHIN_RES)}x internal resolution,", "green"))
+    say(c(f"       compile shaders first, {shape}.", "green"))
+    say(c("       (If a game misbehaves, lower the resolution or switch to OpenGL.)", "green"))
 
 
 CONFIGURE = {"retroarch": configure_retroarch, "dolphin": configure_dolphin}
@@ -1150,7 +1442,7 @@ def iisu_first_run():
     sd = storage_root()
     launch(IISU_PKG)
     pause(
-        "On the Thor, iiSU just opened. Go through its setup:\n"
+        f"On {device_name()}, iiSU just opened. Go through its setup:\n"
         "      - Allow the permissions it asks for (files / all-files access)\n"
         f"      - ROM folder             -> choose  {sd}/ROMs\n"
         f"      - Media storage location -> choose  {sd}/iiSU\n"
@@ -1183,6 +1475,8 @@ def set_lock_screen(disabled):
         say("  (If you use a PIN or pattern, set Screen lock to None in Settings instead.)")
 
 
+# Lines starting with a tag only show on handhelds they apply to:
+# @dual / @single (number of screens), @adreno (Snapdragon graphics).
 CHECKLIST = """
   iiSU (home screen)
     [ ] Settings > check each console uses the right emulator:
@@ -1197,7 +1491,8 @@ CHECKLIST = """
   RetroArch
     [ ] Main Menu > Online Updater > Core Downloader: download your cores
     [ ] Settings > User Interface > Appearance: pick a Material UI color theme
-    [ ] Test Select+A (menu). If D-pad hotkeys don't fire, edit DPAD in this script
+    [ ] Test Select+A (menu). If D-pad hotkeys don't
+        fire, edit DPAD in this script
 
   Dolphin
     [ ] Add games: ROMs/gc (and ROMs/wii)
@@ -1208,7 +1503,7 @@ CHECKLIST = """
   ARMSX2 (PS2)
     [ ] First run: pick the BIOS from {sd}/BIOS (a USA one), game folder = ROMs/ps2
     [ ] Controller Port 1: automatic mapping; hide the touchscreen controls
-    [ ] Graphics: Vulkan, upscale 3x, widescreen patches on
+    [ ] Graphics: Vulkan, upscale {ps2x}x{wide}
 
   ARMSX3 (PS3)
     [ ] Firmware: download PS3UPDAT.PUP from Sony's PS3 support site (it's free).
@@ -1222,7 +1517,8 @@ CHECKLIST = """
   Eden (Switch)
     [ ] Install keys: prod.keys (+ title.keys) from {sd}/BIOS
     [ ] Install firmware (dumped from your Switch); add games folder ROMs/switch
-    [ ] Graphics: Vulkan; try Turnip GPU drivers if a game has glitches
+    [ ] Graphics: Vulkan
+@adreno    [ ] If a game has glitches, try a Turnip GPU driver
 
   Peanuts (Peanuts Native - Switch games rebuilt to run natively)
     [ ] First run: allow file access, choose prod.keys from {sd}/BIOS, then your
@@ -1230,7 +1526,10 @@ CHECKLIST = """
     [ ] Tap a game > Build. Most take 5 to 40 minutes, once per game
     [ ] Only games on its supported list work, often with one exact game update;
         use Eden for the rest
-    [ ] On the Thor, the bottom screen shows a map, party or items for some games
+@dual    [ ] The second screen shows a map, your party or items for some games
+@single    [ ] Some games have an extra panel (map, party, items): open it from the
+@single        in-game menu
+@adreno    [ ] If a game won't start or looks wrong, try another GPU driver in its settings
     [ ] Start these games from Peanuts itself; iiSU's Switch console uses Eden
     [ ] Never uninstall it to fix a problem - that deletes its saves and built games
 
@@ -1244,7 +1543,7 @@ CHECKLIST = """
     [ ] First-run assistant: choose ROMs/xbox360 as the games folder (no BIOS needed)
     [ ] Games: ISO disc images, ZAR archives or Games on Demand (GOD) folders
     [ ] Title updates and DLC: pick their folders in the assistant, or later in Settings
-    [ ] If a game has glitches, try a newer Turnip driver in its Driver manager
+@adreno    [ ] If a game has glitches, try a newer Turnip driver in its Driver manager
     [ ] Some games run well, others glitch or don't boot - it varies game by game
     [ ] iiSU's Xbox 360 console only knows the original XenDroid, not Xendroid+,
         so start games from Xendroid+ itself
@@ -1261,6 +1560,7 @@ CHECKLIST = """
         pick Download/thor-setup-apps.json (the script copied it there)
     [ ] iiSU and Eden show one update right after importing - install it once
         (or use Mark updated) and they're tracked normally from then on
+    [ ] The list only has the apps that suit this handheld
     [ ] Dolphin isn't in the list (its site blocks Obtainium) - the Setup Helper
         still updates it
     [ ] Let it post notifications so it can tell you about updates
@@ -1273,17 +1573,39 @@ CHECKLIST = """
         it off while gaming if sound feels late
 
   PPSSPP
-    [ ] Choose PSP folder, browse to ROMs/psp; render res 4x; touch controls off
+    [ ] Choose PSP folder, browse to ROMs/psp; render res {pspx}x; touch controls off
 
-  Azahar (3DS) - the Thor's two screens work especially well here
+  Azahar (3DS)
     [ ] User data + Applications folder = ROMs/n3ds
-    [ ] Graphics: Vulkan, internal res 3x; map controls (L3 = swap, R3 = layout)
-    [ ] Layout: try the dual-screen / secondary-display layout
+    [ ] Graphics: Vulkan, internal res {dsx}x; map controls (L3 = swap, R3 = layout)
+@dual    [ ] Layout: try the dual-screen / secondary-display layout, one 3DS screen on each
+@single    [ ] Layout: both 3DS screens share one display. Try side by side, or one large
+@single        screen with the other small, and use the swap button when a game needs it
 """
 
 
 def show_checklist():
-    say(CHECKLIST.format(sd=STATE["sd"] or "<SD card>"))
+    """The checklist for the apps on this handheld (or that suit it), in its terms."""
+    mapping = app_packages() if STATE["device"] else {}
+    tags = {"@dual": screens() == 2, "@single": screens() == 1, "@adreno": is_adreno()}
+    out = []
+    for section in CHECKLIST.strip("\n").split("\n\n"):
+        key = re.match(r"\s*(\w+)", section).group(1).lower()
+        app = APP_BY_KEY.get(key)
+        if app and not mapping.get(key) and rate_app(app)[0] != "ok":
+            continue
+        lines = []
+        for line in section.splitlines():
+            tag = re.match(r"@\w+", line)
+            if not tag:
+                lines.append(line)
+            elif tags[tag.group(0)]:
+                lines.append(line[tag.end():])
+        out.append("\n".join(lines))
+    say("\n" + "\n\n".join(out).format(
+        sd=STATE["sd"] or "<SD card>", ps2x=by_tier([1, 1, 1, 2, 2, 3]),
+        pspx=by_tier([1, 2, 2, 3, 4, 4]), dsx=by_tier([1, 1, 1, 2, 3, 3]),
+        wide=", widescreen patches on" if wide_screen() else "") + "\n")
 
 
 # =====================================================================
@@ -1302,9 +1624,7 @@ def step_check():
         sys.exit(problem)
     dev = STATE["device"]
     say(f"  Device: {dev['brand']} {dev['model']} (Android {dev['android']}, API {STATE['sdk']})")
-    if "thor" not in f"{dev['brand']} {dev['model']}".lower():
-        say("  Note: this doesn't look like an AYN Thor. The script still works on most")
-        say("  Android handhelds, but the tuned settings assume a Snapdragon 8 Gen 2.")
+    say(f"  Hardware: {hardware_summary()}")
     if STATE["sd"]:
         say(f"  SD card found: {STATE['sd']}")
     else:
@@ -1338,9 +1658,11 @@ def step_download():
         say("  Skipped (pass --download to fetch APKs automatically).")
         say(f"  Otherwise put your APK files in: {APK_DIR}")
         return
+    app_packages()      # notes which Eden build is installed, if any
     for app in APPS:
-        say(f"  {app.name}:")
-        fetch_apk(app)
+        if want_app(app):
+            say(f"  {app.name}:")
+            fetch_apk(app)
     say("\n  Eden needs your own prod.keys/title.keys + firmware; ARMSX2 needs a PS2 BIOS;")
     say("  ARMSX3 needs PS3 firmware; Peanuts needs Switch prod.keys + firmware.")
 
@@ -1352,6 +1674,10 @@ def step_install():
         say(f"  No APKs in {APK_DIR} - nothing to install.")
         return
     for apk in apks:
+        app = APP_BY_KEY.get(apk.name.split("-", 1)[0].lower())
+        if app and rate_app(app)[0] == "no":
+            say(f"  {app.name}: skipped - {rate_app(app)[1]}.")
+            continue
         pkg = install_apk(apk)
         key = apk.name.split("-", 1)[0].lower()
         if pkg and key in APP_BY_KEY:
@@ -1392,18 +1718,18 @@ def step_iisu_first_run():
 
 def step_launcher():
     header("10. Lock screen + home launcher")
-    if confirm("  Turn off the lock screen (so waking the Thor goes straight to iiSU)?"):
+    if confirm("  Turn off the lock screen (so waking it goes straight to iiSU)?"):
         set_lock_screen(True)
     if IISU_PKG not in installed_packages():
         say("  iiSU not installed - can't set it as the home app.")
         return
     if confirm("  Make iiSU the home launcher?"):
         set_home(IISU_PKG)
-        say("  Press Home on the Thor to check. To undo: Settings > Default Home App.")
+        say("  Press Home on it to check. To undo: Settings > Default Home App.")
 
 
 def step_checklist():
-    header("Done with the automatic part - finish these on the Thor")
+    header(f"Done with the automatic part - finish these on {device_name()}")
     show_checklist()
 
 
@@ -1491,10 +1817,18 @@ def status_label(installed_ver, latest):
     return c(f"{latest} ?", "dim")
 
 
+def hardware_summary():
+    ram = hw("ram")
+    parts = [hw("chip") or "unknown chip", hw("gpu"), f"{ram} GB" if ram else "",
+             "2 screens" if screens() == 2 else "1 screen"]
+    return " - ".join(p for p in parts if p)
+
+
 def draw_status(rows):
     dev = STATE["device"]
     box_line(two_cols(c("Device", "bold"),
                       f"{dev['brand']} {dev['model']} - Android {dev['android']}"))
+    box_line(two_cols(c("Hardware", "bold"), hardware_summary()))
     if STATE["sd"]:
         space = free_space(STATE["sd"])
         extra = f" - {human_size(space[0])} free of {human_size(space[1])}" if space else ""
@@ -1510,7 +1844,12 @@ def draw_status(rows):
     box_rule()
     box_line(c(fit("App", 11) + fit("For", 18) + fit("Installed", 18) + "Latest", "bold"))
     for app, pkg, ver in rows:
-        inst = c(ver or "installed", "green") if pkg else c("not installed", "red")
+        if pkg:
+            inst = c(ver or "installed", "green")
+        elif rate_app(app)[0] == "no":
+            inst = c("not supported", "dim")
+        else:
+            inst = c("not installed", "red")
         latest = STATE["latest"].get(app.key)
         box_line(fit(app.name, 11) + fit(app.purpose, 18) + fit(inst, 18)
                  + status_label(ver, latest))
@@ -1552,7 +1891,9 @@ def menu_install():
         box_title("Install apps")
         rows = app_rows()
         for i, (app, pkg, ver) in enumerate(rows, 1):
-            state = c(f"installed {ver}", "green") if pkg else c("not installed", "red")
+            level, why = rate_app(app)
+            state = (c(f"installed {ver}", "green") if pkg else
+                     c("not installed", "red") if level == "ok" else c(why, "yellow"))
             box_line(f"{i:>2}) " + fit(app.name, 11) + fit(app.purpose, 18) + state)
         others = other_local_apks()
         box_rule()
@@ -1566,9 +1907,10 @@ def menu_install():
         if choice == "b":
             return
         if choice == "a":
-            todo = [app for app, pkg, _ in rows if not pkg]
-            if not todo:
+            missing = [app for app, pkg, _ in rows if not pkg]
+            if not missing:
                 say(c("  Everything is already installed.", "green"))
+            todo = [app for app in missing if want_app(app)]
         elif choice == "l" and others:
             for apk in others:
                 install_apk(apk)
@@ -1580,7 +1922,7 @@ def menu_install():
                 say(c("  Not a valid choice.", "yellow"))
                 back_to_menu()
                 continue
-            todo = [rows[i][0] for i in idx]
+            todo = [rows[i][0] for i in idx if rows[i][1] or want_app(rows[i][0])]
         for app in todo:
             install_app(app)
         back_to_menu()
@@ -1702,7 +2044,7 @@ def menu_copy():
     systems = rom_summary()
     bios = local_files(BIOS_DIR) if BIOS_DIR.exists() else []
     box_line(two_cols(c("From your PC", "bold"), str(HERE)))
-    box_line(two_cols(c("To the Thor", "bold"), storage_root()))
+    box_line(two_cols(c("To handheld", "bold"), storage_root()))
     box_rule()
     box_line(fit("bios", 14) + f"{len(bios)} file(s)")
     for name, count, size in systems:
@@ -1723,9 +2065,10 @@ def menu_configure():
         clear()
         box_title("Configure emulators")
         box_line(" 1) RetroArch - the guide's settings and hotkeys")
-        box_line(" 2) Dolphin   - Vulkan, 3x resolution, widescreen")
+        box_line(f" 2) Dolphin   - Vulkan, {by_tier(DOLPHIN_RES)}x resolution"
+                 + (", widescreen" if wide_screen() else ""))
         box_line(" 3) iiSU      - first-run setup (choose ROM and media folders)")
-        box_line(" 4) Show the finish-up checklist (things done on the Thor)")
+        box_line(" 4) Show the finish-up checklist (things done by hand)")
         box_rule()
         box_line(" B) Back")
         box_rule("bot")
@@ -1746,10 +2089,11 @@ def menu_device():
         box_line(f" 2) Turn the lock screen {'on' if off else 'off'}")
         box_line(" 3) Create the SD card folders (ROMs, BIOS, iiSU, saves, states)")
         box_line(" 4) Switch to a different connected device")
+        box_line(f" 5) Number of screens: {screens()} (choose this if that's wrong)")
         box_rule()
         box_line(" B) Back")
         box_rule("bot")
-        choice = menu_prompt({"1": "", "2": "", "3": "", "4": "", "b": ""})
+        choice = menu_prompt({"1": "", "2": "", "3": "", "4": "", "5": "", "b": ""})
         if choice == "b":
             return
         if choice == "1":
@@ -1766,6 +2110,9 @@ def menu_device():
             make_folders()
         elif choice == "4":
             choose_device(force=True)
+        elif choice == "5":
+            save_value("screens", STATE["device"]["serial"], 1 if screens() == 2 else 2)
+            say(f"  Set to {screens()}. The checklist now matches.")
         back_to_menu()
 
 
@@ -1773,9 +2120,9 @@ def menu_full_setup():
     clear()
     box_title("Full guided setup")
     for line in ("Runs every step in order, asking before each change:",
-                 "  remove pre-installed emulators, install every app, create folders,",
-                 "  copy games & BIOS, configure RetroArch and Dolphin, iiSU first run,",
-                 "  home screen + lock screen, then the finish-up checklist."):
+                 "  remove pre-installed emulators, install the apps that suit your handheld,",
+                 "  create folders, copy games & BIOS, configure RetroArch and Dolphin,",
+                 "  iiSU first run, home + lock screen, then the finish-up checklist."):
         box_line(line)
     box_rule("bot")
     if not confirm("\n  Start the full setup?", default=True):
@@ -1783,7 +2130,8 @@ def menu_full_setup():
     step_remove()
     header("3-4. Installing apps")
     for app in APPS:
-        install_app(app, offer_config=False)
+        if want_app(app):
+            install_app(app, offer_config=False)
     for fn in (step_folders, step_push, step_retroarch, step_dolphin,
                step_iisu_first_run, step_launcher, step_checklist):
         fn()
@@ -1811,8 +2159,8 @@ def choose_device(force=False):
             continue
         if problem:
             clear()
-            box_title(f"AYN Thor Setup Helper {VERSION}")
-            box_line(c("Waiting for the Thor", "yellow"))
+            box_title(f"Handheld Setup Helper {VERSION}")
+            box_line(c("Waiting for your handheld", "yellow"))
             for chunk in re.findall(r".{1,68}(?:\s|$)", problem):
                 box_line(chunk.strip())
             box_rule("bot")
@@ -1833,11 +2181,11 @@ def main_menu():
                "8": lambda: (show_checklist(), back_to_menu())}
     while True:
         clear()
-        box_title(f"AYN Thor Setup Helper {VERSION}")
+        box_title(f"Handheld Setup Helper {VERSION}")
         try:
             draw_status(app_rows())
         except RuntimeError:
-            box_line(c("Lost the connection to the Thor.", "red"))
+            box_line(c("Lost the connection to your handheld.", "red"))
         box_rule("sep")
         box_line(c("Main menu", "bold"))
         box_line(two_cols("  1) Install apps", "5) Configure emulators", 34))
@@ -1858,7 +2206,7 @@ def main_menu():
             actions[choice]()
         except RuntimeError as e:
             say(c(f"\n  Error: {e}", "red"))
-            say("  Check the Thor is still plugged in and unlocked.")
+            say("  Check your handheld is still plugged in and unlocked.")
             back_to_menu()
             if not choose_device():
                 return
@@ -1871,7 +2219,7 @@ def main_menu():
 def main():
     global ARGS
     ap = argparse.ArgumentParser(
-        description="Setup helper for the AYN Thor Pro over ADB. Run with no options "
+        description="Setup helper for the AYN Thor and other Android handhelds over ADB. Run with no options "
                     "for the menu.",
         epilog="Created with the assistance of Claude (Anthropic). "
                "https://github.com/pdsavas/Thor-Setup-Script")
